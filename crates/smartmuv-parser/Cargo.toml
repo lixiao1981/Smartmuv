@@ -1,0 +1,12 @@
+[package]
+name = "smartmuv-parser"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+smartmuv-core = { path = "../smartmuv-core" }
+solang-parser = "0.3.3"
+thiserror = "1.0"
+tracing = "0.1"
+itertools = "0.12"
+alloy-primitives = "0.7"
