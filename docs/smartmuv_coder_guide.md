@@ -15,7 +15,7 @@
 
 ### 2. 工具链与检查
 
-所有 Pull Request (PR) 必须基于最低版本 **1.75** 的 Rust 工具链，并强制通过以下检查：
+所有 Pull Request (PR) 必须基于最低版本 **1.91.1** 的 Rust 工具链，并强制通过以下检查：
 
 * **格式化**：`cargo fmt --all -- --check`。
 * **代码质量**：`cargo clippy --all-targets --all-features -- -D warnings`。

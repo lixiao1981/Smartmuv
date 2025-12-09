@@ -1,1 +1,7 @@
 /target
+*.rs.bk
+*.rlib
+*.prof*
+.idea/
+*.log
+.env*

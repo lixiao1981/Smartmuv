@@ -1,14 +1,27 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
-}
+//! Core data structures and types for the Smartmuv Solidity analysis framework.
+//!
+//! This crate provides the foundational types used across the Smartmuv ecosystem,
+//! including:
+//! - Solidity Type System (`types`)
+//! - Contract Intermediate Representation (`ir`)
+//! - Storage Layout (`layout`)
+//! - Analysis Artifacts (`analysis`)
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+#![warn(missing_docs)]
 
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
-    }
-}
+/// Analysis artifacts and key source tracking.
+pub mod analysis;
+/// Error types and handling.
+pub mod error;
+/// Contract Intermediate Representation (IR).
+pub mod ir;
+/// Storage layout definitions.
+pub mod layout;
+/// Solidity type system.
+pub mod types;
+
+pub use analysis::KeySource;
+pub use error::SmartmuvError;
+pub use ir::ContractIR;
+pub use layout::StorageLayout;
+pub use types::Type;
