@@ -1,7 +1,7 @@
 use crate::types::{AccessPattern, ContractProfile, SlotTrace};
 use alloy_primitives::{Address, U256};
 use revm::{
-    interpreter::{CallInputs, CallOutcome, CallScheme, Interpreter, opcode},
+    interpreter::{opcode, CallInputs, CallOutcome, CallScheme, Interpreter},
     Database, EvmContext, Inspector,
 };
 use std::collections::HashMap;
@@ -52,11 +52,11 @@ impl StorageSniffer {
 
             trace.access_count += 1;
             trace.read_count += 1;
-            
+
             if matches!(trace.pattern, AccessPattern::WriteOnly) {
                 trace.pattern = AccessPattern::WriteThenRead;
             } else if matches!(trace.pattern, AccessPattern::ReadThenWrite) {
-                 // Already mixed or R->W, stay as is or upgrade to Mixed if needed
+                // Already mixed or R->W, stay as is or upgrade to Mixed if needed
             }
         }
     }
@@ -111,7 +111,9 @@ impl<DB: Database> Inspector<DB> for StorageSniffer {
                 }
             }
             opcode::SSTORE => {
-                if let (Ok(slot), Ok(value)) = (interpreter.stack().peek(0), interpreter.stack().peek(1)) {
+                if let (Ok(slot), Ok(value)) =
+                    (interpreter.stack().peek(0), interpreter.stack().peek(1))
+                {
                     self.trace_write(slot, U256::ZERO, value, pc);
                 }
             }

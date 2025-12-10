@@ -1,6 +1,6 @@
-use smartmuv_parser::{ParserConfig, SourceParser};
-use smartmuv_parser::utils::NoOpImportResolver;
 use smartmuv_core::ir::{Statement, YulStatement};
+use smartmuv_parser::utils::NoOpImportResolver;
+use smartmuv_parser::{ParserConfig, SourceParser};
 
 #[test]
 fn test_yul_parsing() {
@@ -24,24 +24,24 @@ fn test_yul_parsing() {
     let unit = parser.parse_str(source).expect("Parsing failed");
     let contract = &unit.contracts[0];
     let func = &contract.functions[0];
-    
+
     if let Some(Statement::Block { statements, .. }) = &func.body {
         if let Statement::Assembly { block, .. } = &statements[0] {
             assert_eq!(block.statements.len(), 2);
-            
+
             // Check let x := 1
             match &block.statements[0] {
                 YulStatement::VariableDeclaration { names, .. } => {
                     assert_eq!(names[0], "x");
-                },
+                }
                 _ => panic!("Expected VariableDeclaration"),
             }
-            
+
             // Check let y := add(x, 2)
             match &block.statements[1] {
                 YulStatement::VariableDeclaration { names, .. } => {
                     assert_eq!(names[0], "y");
-                },
+                }
                 _ => panic!("Expected VariableDeclaration"),
             }
         } else {

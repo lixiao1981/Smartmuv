@@ -8,7 +8,7 @@
 //! - [`packer::StaticSlotPacker`]: An engine that generates gas-optimized storage layouts using bin packing.
 
 pub mod error;
-pub mod types;
-pub mod sniffer;
 pub mod packer;
+pub mod sniffer;
+pub mod types;
 pub mod utils;

@@ -14,7 +14,11 @@ pub struct SourceLocation {
 
 impl Default for SourceLocation {
     fn default() -> Self {
-        Self { file_id: 0, start: 0, end: 0 }
+        Self {
+            file_id: 0,
+            start: 0,
+            end: 0,
+        }
     }
 }
 

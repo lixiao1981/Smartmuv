@@ -4,16 +4,16 @@
 //! Intermediate Representation (ContractIR). It handles type resolution,
 //! import resolution, and error reporting.
 
-pub mod error;
-pub mod context;
-pub mod mapper;
-pub mod converter;
-pub mod utils;
 pub mod analyzer;
 pub mod comments;
+pub mod context;
+pub mod converter;
+pub mod error;
+pub mod mapper;
+pub mod utils;
 
-pub use error::ParserError;
 pub use converter::SourceParser;
+pub use error::ParserError;
 
 /// Trait for resolving imports in Solidity files.
 pub trait ImportResolver {

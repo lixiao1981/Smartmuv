@@ -1,6 +1,6 @@
-use smartmuv_parser::{ParserConfig, SourceParser};
+use smartmuv_core::types::{ElementaryType, PrimitiveKind, Type};
 use smartmuv_parser::utils::NoOpImportResolver;
-use smartmuv_core::types::{Type, PrimitiveKind, ElementaryType};
+use smartmuv_parser::{ParserConfig, SourceParser};
 
 #[test]
 fn test_real_world_erc20() {
@@ -52,7 +52,11 @@ fn test_real_world_erc20() {
     // Check 'decimals' (uint8)
     let decimals_var = &ir.state_variables[2];
     assert_eq!(decimals_var.name, "decimals");
-    if let Type::Elementary(ElementaryType { kind: PrimitiveKind::Uint, byte_size: 1 }) = decimals_var.ty {
+    if let Type::Elementary(ElementaryType {
+        kind: PrimitiveKind::Uint,
+        byte_size: 1,
+    }) = decimals_var.ty
+    {
         // OK
     } else {
         panic!("Expected uint8 for decimals, got {:?}", decimals_var.ty);
@@ -65,13 +69,17 @@ fn test_real_world_erc20() {
         // Key: Address
         if let Type::Elementary(e) = &m.key {
             assert_eq!(e.kind, PrimitiveKind::Address);
-        } else { panic!("Expected address key"); }
-        
+        } else {
+            panic!("Expected address key");
+        }
+
         // Value: Uint256
         if let Type::Elementary(e) = &m.value {
             assert_eq!(e.kind, PrimitiveKind::Uint);
             assert_eq!(e.byte_size, 32); // 256 bits = 32 bytes
-        } else { panic!("Expected uint256 value"); }
+        } else {
+            panic!("Expected uint256 value");
+        }
     } else {
         panic!("Expected mapping for balanceOf");
     }
@@ -84,10 +92,10 @@ fn test_real_world_erc20() {
         if let Type::Elementary(e) = &outer.key {
             assert_eq!(e.kind, PrimitiveKind::Address);
         }
-        
+
         // Outer Value: Mapping(address => uint256)
         if let Type::Mapping(inner) = &outer.value {
-             // Inner Key: Address
+            // Inner Key: Address
             if let Type::Elementary(e) = &inner.key {
                 assert_eq!(e.kind, PrimitiveKind::Address);
             }

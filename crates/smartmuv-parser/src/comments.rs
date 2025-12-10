@@ -1,5 +1,5 @@
-use smartmuv_core::ir::SolanaAnnotation;
 use regex::Regex;
+use smartmuv_core::ir::SolanaAnnotation;
 
 pub struct DocCommentParser;
 

@@ -1,6 +1,6 @@
-use smartmuv_parser::{ParserConfig, SourceParser};
-use smartmuv_parser::utils::NoOpImportResolver;
 use smartmuv_core::ir::Statement;
+use smartmuv_parser::utils::NoOpImportResolver;
+use smartmuv_parser::{ParserConfig, SourceParser};
 
 #[test]
 fn test_basic_contract_parsing() {
@@ -36,10 +36,10 @@ fn test_inheritance() {
     };
     let mut parser = SourceParser::new(config);
     let unit = parser.parse_str(source).expect("Parsing failed");
-    
+
     // Should have 2 contracts
     assert_eq!(unit.contracts.len(), 2);
-    
+
     let contract_b = &unit.contracts[1];
     assert_eq!(contract_b.name, "B");
     assert_eq!(contract_b.inheritance.base_contracts, vec!["A"]);
@@ -71,16 +71,16 @@ fn test_function_body_parsing() {
     let mut parser = SourceParser::new(config);
     let unit = parser.parse_str(source).expect("Parsing failed");
     let contract = &unit.contracts[0];
-    
+
     assert_eq!(contract.functions.len(), 2);
-    
+
     // Check add function
     let add_fn = &contract.functions[0];
     assert_eq!(add_fn.name, "add");
     if let Some(Statement::Block { statements, .. }) = &add_fn.body {
         assert_eq!(statements.len(), 1);
         match &statements[0] {
-            Statement::Return { expr: Some(_), .. } => {},
+            Statement::Return { expr: Some(_), .. } => {}
             _ => panic!("Expected Return statement"),
         }
     } else {
@@ -93,7 +93,7 @@ fn test_function_body_parsing() {
     if let Some(Statement::Block { statements, .. }) = &check_fn.body {
         assert_eq!(statements.len(), 1);
         match &statements[0] {
-            Statement::If { .. } => {},
+            Statement::If { .. } => {}
             _ => panic!("Expected If statement"),
         }
     } else {
@@ -117,7 +117,7 @@ fn test_syntax_error() {
     assert!(result.is_err());
     // Check if it's a SyntaxError
     match result {
-        Err(smartmuv_parser::ParserError::SyntaxError(_)) => {},
+        Err(smartmuv_parser::ParserError::SyntaxError(_)) => {}
         _ => panic!("Expected SyntaxError"),
     }
 }
@@ -134,9 +134,11 @@ fn test_undefined_type_fallback() {
         import_resolver: Box::new(NoOpImportResolver),
     };
     let mut parser = SourceParser::new(config);
-    let source_unit = parser.parse_str(source).expect("Parsing should succeed with fallback");
+    let source_unit = parser
+        .parse_str(source)
+        .expect("Parsing should succeed with fallback");
     let ir = &source_unit.contracts[0];
-    
+
     let var = &ir.state_variables[0];
     assert_eq!(var.name, "val");
     // Check if type is UserDefined("MyType")
@@ -167,10 +169,10 @@ fn test_recursion_limit() {
     };
     let mut parser = SourceParser::new(config);
     let result = parser.parse_str(&source);
-    
+
     assert!(result.is_err());
     match result {
-        Err(smartmuv_parser::ParserError::RecursionLimitExceeded(_)) => {},
+        Err(smartmuv_parser::ParserError::RecursionLimitExceeded(_)) => {}
         _ => panic!("Expected RecursionLimitExceeded error, got {:?}", result),
     }
 }
@@ -192,7 +194,7 @@ fn test_struct_resolution() {
     let mut parser = SourceParser::new(config);
     let source_unit = parser.parse_str(source).expect("Parsing failed");
     let ir = &source_unit.contracts[0];
-    
+
     let var = &ir.state_variables[0];
     assert_eq!(var.name, "s");
     // Currently it falls back to Bytes because we don't fully resolve structs yet.
@@ -200,7 +202,7 @@ fn test_struct_resolution() {
     // For MVP, if fallback is acceptable, we assert Bytes.
     // But FR-002 says "System MUST resolve user-defined types".
     // So we should probably implement it.
-    
+
     // Let's see what it returns now (Bytes).
     if let smartmuv_core::types::Type::Elementary(e) = &var.ty {
         assert_eq!(e.kind, smartmuv_core::types::PrimitiveKind::Bytes);

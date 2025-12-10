@@ -1,10 +1,10 @@
-use std::collections::HashMap;
 use smartmuv_core::types::Type;
+use std::collections::HashMap;
 
 #[derive(Debug, Clone)]
 pub enum Symbol {
-    Struct(String), // Name
-    Enum(String),   // Name
+    Struct(String),   // Name
+    Enum(String),     // Name
     Contract(String), // Name
 }
 

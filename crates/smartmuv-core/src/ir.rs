@@ -117,23 +117,63 @@ pub struct EnumIR {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Statement {
-    Block { statements: Vec<Statement>, loc: SourceLocation },
-    If { cond: Expression, then_branch: Box<Statement>, else_branch: Option<Box<Statement>>, loc: SourceLocation },
-    While { cond: Expression, body: Box<Statement>, loc: SourceLocation },
-    DoWhile { body: Box<Statement>, cond: Expression, loc: SourceLocation },
-    Return { expr: Option<Expression>, loc: SourceLocation },
-    Expression { expr: Expression, loc: SourceLocation },
-    VariableDefinition { decl: VariableDeclaration, value: Option<Expression>, loc: SourceLocation },
-    Assembly { block: YulBlock, loc: SourceLocation },
-    Emit { event: Expression, loc: SourceLocation },
-    Revert { error: Expression, args: Vec<Expression>, loc: SourceLocation },
-    Continue { loc: SourceLocation },
-    Break { loc: SourceLocation },
-    TryCatch { 
-        expr: Expression, 
-        returns: Option<(Vec<VariableDeclaration>, Box<Statement>)>, 
+    Block {
+        statements: Vec<Statement>,
+        loc: SourceLocation,
+    },
+    If {
+        cond: Expression,
+        then_branch: Box<Statement>,
+        else_branch: Option<Box<Statement>>,
+        loc: SourceLocation,
+    },
+    While {
+        cond: Expression,
+        body: Box<Statement>,
+        loc: SourceLocation,
+    },
+    DoWhile {
+        body: Box<Statement>,
+        cond: Expression,
+        loc: SourceLocation,
+    },
+    Return {
+        expr: Option<Expression>,
+        loc: SourceLocation,
+    },
+    Expression {
+        expr: Expression,
+        loc: SourceLocation,
+    },
+    VariableDefinition {
+        decl: VariableDeclaration,
+        value: Option<Expression>,
+        loc: SourceLocation,
+    },
+    Assembly {
+        block: YulBlock,
+        loc: SourceLocation,
+    },
+    Emit {
+        event: Expression,
+        loc: SourceLocation,
+    },
+    Revert {
+        error: Expression,
+        args: Vec<Expression>,
+        loc: SourceLocation,
+    },
+    Continue {
+        loc: SourceLocation,
+    },
+    Break {
+        loc: SourceLocation,
+    },
+    TryCatch {
+        expr: Expression,
+        returns: Option<(Vec<VariableDeclaration>, Box<Statement>)>,
         errors: Vec<(Option<String>, VariableDeclaration, Box<Statement>)>,
-        loc: SourceLocation 
+        loc: SourceLocation,
     },
 }
 
@@ -154,17 +194,58 @@ pub struct YulBlock {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum YulStatement {
     // Simplified Yul representation
-    Assignment { names: Vec<String>, value: YulExpression, loc: SourceLocation },
-    VariableDeclaration { names: Vec<String>, value: Option<YulExpression>, loc: SourceLocation },
-    Expression { expr: YulExpression, loc: SourceLocation },
-    Block { statements: Vec<YulStatement>, loc: SourceLocation },
-    If { cond: YulExpression, body: Box<YulStatement>, loc: SourceLocation },
-    Switch { cond: YulExpression, cases: Vec<YulSwitchCase>, default: Option<Box<YulStatement>>, loc: SourceLocation },
-    For { init: Box<YulStatement>, cond: YulExpression, post: Box<YulStatement>, body: Box<YulStatement>, loc: SourceLocation },
-    Leave { loc: SourceLocation },
-    Break { loc: SourceLocation },
-    Continue { loc: SourceLocation },
-    FunctionDefinition { name: String, params: Vec<String>, returns: Vec<String>, body: Box<YulStatement>, loc: SourceLocation },
+    Assignment {
+        names: Vec<String>,
+        value: YulExpression,
+        loc: SourceLocation,
+    },
+    VariableDeclaration {
+        names: Vec<String>,
+        value: Option<YulExpression>,
+        loc: SourceLocation,
+    },
+    Expression {
+        expr: YulExpression,
+        loc: SourceLocation,
+    },
+    Block {
+        statements: Vec<YulStatement>,
+        loc: SourceLocation,
+    },
+    If {
+        cond: YulExpression,
+        body: Box<YulStatement>,
+        loc: SourceLocation,
+    },
+    Switch {
+        cond: YulExpression,
+        cases: Vec<YulSwitchCase>,
+        default: Option<Box<YulStatement>>,
+        loc: SourceLocation,
+    },
+    For {
+        init: Box<YulStatement>,
+        cond: YulExpression,
+        post: Box<YulStatement>,
+        body: Box<YulStatement>,
+        loc: SourceLocation,
+    },
+    Leave {
+        loc: SourceLocation,
+    },
+    Break {
+        loc: SourceLocation,
+    },
+    Continue {
+        loc: SourceLocation,
+    },
+    FunctionDefinition {
+        name: String,
+        params: Vec<String>,
+        returns: Vec<String>,
+        body: Box<YulStatement>,
+        loc: SourceLocation,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -180,7 +261,11 @@ pub enum YulExpression {
     NumberLiteral(String, SourceLocation),
     StringLiteral(String, SourceLocation),
     Identifier(String, SourceLocation),
-    FunctionCall { func: String, args: Vec<YulExpression>, loc: SourceLocation },
+    FunctionCall {
+        func: String,
+        args: Vec<YulExpression>,
+        loc: SourceLocation,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -189,27 +274,76 @@ pub enum Expression {
     NumberLiteral(String, SourceLocation), // Using String to handle large numbers/hex
     StringLiteral(String, SourceLocation),
     Identifier(String, SourceLocation),
-    Binary { lhs: Box<Expression>, op: BinOp, rhs: Box<Expression>, loc: SourceLocation },
-    Unary { expr: Box<Expression>, op: UnaryOp, loc: SourceLocation },
-    FunctionCall { func: Box<Expression>, args: Vec<Expression>, loc: SourceLocation },
-    MemberAccess { expr: Box<Expression>, member: String, loc: SourceLocation },
-    IndexAccess { expr: Box<Expression>, index: Box<Expression>, loc: SourceLocation },
-    New { ty: Type, loc: SourceLocation },
-    Tuple { exprs: Vec<Option<Expression>>, loc: SourceLocation },
-    ArrayLiteral { exprs: Vec<Expression>, loc: SourceLocation },
+    Binary {
+        lhs: Box<Expression>,
+        op: BinOp,
+        rhs: Box<Expression>,
+        loc: SourceLocation,
+    },
+    Unary {
+        expr: Box<Expression>,
+        op: UnaryOp,
+        loc: SourceLocation,
+    },
+    FunctionCall {
+        func: Box<Expression>,
+        args: Vec<Expression>,
+        loc: SourceLocation,
+    },
+    MemberAccess {
+        expr: Box<Expression>,
+        member: String,
+        loc: SourceLocation,
+    },
+    IndexAccess {
+        expr: Box<Expression>,
+        index: Box<Expression>,
+        loc: SourceLocation,
+    },
+    New {
+        ty: Type,
+        loc: SourceLocation,
+    },
+    Tuple {
+        exprs: Vec<Option<Expression>>,
+        loc: SourceLocation,
+    },
+    ArrayLiteral {
+        exprs: Vec<Expression>,
+        loc: SourceLocation,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BinOp {
-    Add, Sub, Mul, Div, Mod, Pow,
-    And, Or, Xor, ShiftLeft, ShiftRight,
-    Equal, NotEqual, Less, LessEqual, More, MoreEqual,
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Mod,
+    Pow,
+    And,
+    Or,
+    Xor,
+    ShiftLeft,
+    ShiftRight,
+    Equal,
+    NotEqual,
+    Less,
+    LessEqual,
+    More,
+    MoreEqual,
     Assign,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum UnaryOp {
-    Not, BitNot, Neg, Delete, IncrementPre, DecrementPre, IncrementPost, DecrementPost,
+    Not,
+    BitNot,
+    Neg,
+    Delete,
+    IncrementPre,
+    DecrementPre,
+    IncrementPost,
+    DecrementPost,
 }
-
-

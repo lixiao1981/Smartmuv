@@ -18,10 +18,12 @@ fn criterion_benchmark(c: &mut Criterion) {
         });
     }
 
-    c.bench_function("pack 1000 vars", |b| b.iter(|| {
-        let packer = StaticSlotPacker::new(black_box(targets.clone()));
-        black_box(packer.optimize().unwrap());
-    }));
+    c.bench_function("pack 1000 vars", |b| {
+        b.iter(|| {
+            let packer = StaticSlotPacker::new(black_box(targets.clone()));
+            black_box(packer.optimize().unwrap());
+        })
+    });
 }
 
 criterion_group!(benches, criterion_benchmark);

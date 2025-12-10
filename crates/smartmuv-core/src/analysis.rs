@@ -1,6 +1,6 @@
+use crate::types::{SourceLocation, Type};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use crate::types::{Type, SourceLocation};
 
 /// Represents an environment variable (e.g., `msg.sender`, `block.timestamp`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,14 +1,13 @@
 use crate::comments::DocCommentParser;
-use crate::{ParserConfig, ParserError};
 use crate::context::{ParsingContext, Symbol};
 use crate::mapper::TypeMapper;
+use crate::{ParserConfig, ParserError};
 use smartmuv_core::ir::{
-    ContractIR, StateVariableIR, InheritanceInfo, FunctionIR, Statement, Expression, 
-    SourceUnit, VariableDeclaration, BinOp, YulBlock, YulStatement, YulExpression,
-    Parameter
+    BinOp, ContractIR, Expression, FunctionIR, InheritanceInfo, Parameter, SourceUnit,
+    StateVariableIR, Statement, VariableDeclaration, YulBlock, YulExpression, YulStatement,
 };
 use smartmuv_core::types::SourceLocation;
-use solang_parser::pt::{self, SourceUnitPart, ContractPart, Loc};
+use solang_parser::pt::{self, ContractPart, Loc, SourceUnitPart};
 
 pub struct SourceParser {
     config: ParserConfig,
@@ -28,7 +27,7 @@ impl SourceParser {
     pub fn parse_str(&mut self, source: &str) -> Result<SourceUnit, ParserError> {
         let (pt, comments) = solang_parser::parse(source, 0)
             .map_err(|d| ParserError::SyntaxError(format!("{:?}", d)))?;
-        
+
         self.comments = comments;
 
         // Pass 1: Collect symbols
@@ -50,17 +49,20 @@ impl SourceParser {
             match part {
                 SourceUnitPart::ContractDefinition(def) => {
                     if let Some(name) = &def.name {
-                        self.context.add_symbol(name.name.clone(), Symbol::Contract(name.name.clone()));
+                        self.context
+                            .add_symbol(name.name.clone(), Symbol::Contract(name.name.clone()));
                     }
                 }
                 SourceUnitPart::StructDefinition(def) => {
                     if let Some(name) = &def.name {
-                        self.context.add_symbol(name.name.clone(), Symbol::Struct(name.name.clone()));
+                        self.context
+                            .add_symbol(name.name.clone(), Symbol::Struct(name.name.clone()));
                     }
                 }
                 SourceUnitPart::EnumDefinition(def) => {
                     if let Some(name) = &def.name {
-                        self.context.add_symbol(name.name.clone(), Symbol::Enum(name.name.clone()));
+                        self.context
+                            .add_symbol(name.name.clone(), Symbol::Enum(name.name.clone()));
                     }
                 }
                 _ => {}
@@ -70,7 +72,11 @@ impl SourceParser {
     }
 
     fn convert_contract(&self, def: &pt::ContractDefinition) -> Result<ContractIR, ParserError> {
-        let name = def.name.as_ref().map(|n| n.name.clone()).unwrap_or_default();
+        let name = def
+            .name
+            .as_ref()
+            .map(|n| n.name.clone())
+            .unwrap_or_default();
         let mut state_variables = Vec::new();
         let mut functions = Vec::new();
         let mut structs = Vec::new();
@@ -82,11 +88,15 @@ impl SourceParser {
                 ContractPart::VariableDefinition(var) => {
                     let ty = mapper.convert(&var.ty)?;
                     state_variables.push(StateVariableIR {
-                        name: var.name.as_ref().map(|n| n.name.clone()).unwrap_or_default(),
+                        name: var
+                            .name
+                            .as_ref()
+                            .map(|n| n.name.clone())
+                            .unwrap_or_default(),
                         ty,
                         defined_in: name.clone(),
                         is_immutable: false, // TODO: Check attributes
-                        is_constant: false, // TODO: Check attributes
+                        is_constant: false,  // TODO: Check attributes
                         annotations: DocCommentParser::parse(&self.extract_docs(&var.loc)),
                         source_loc: self.convert_loc(&var.loc),
                     });
@@ -95,7 +105,11 @@ impl SourceParser {
                     functions.push(self.convert_function(func, &mapper)?);
                 }
                 ContractPart::StructDefinition(def) => {
-                    let name = def.name.as_ref().map(|n| n.name.clone()).unwrap_or_default();
+                    let name = def
+                        .name
+                        .as_ref()
+                        .map(|n| n.name.clone())
+                        .unwrap_or_default();
                     let mut members = Vec::new();
                     for field in &def.fields {
                         members.push(VariableDeclaration {
@@ -111,8 +125,16 @@ impl SourceParser {
                     });
                 }
                 ContractPart::EnumDefinition(def) => {
-                    let name = def.name.as_ref().map(|n| n.name.clone()).unwrap_or_default();
-                    let variants = def.values.iter().map(|v| v.as_ref().map(|n| n.name.clone()).unwrap_or_default()).collect();
+                    let name = def
+                        .name
+                        .as_ref()
+                        .map(|n| n.name.clone())
+                        .unwrap_or_default();
+                    let variants = def
+                        .values
+                        .iter()
+                        .map(|v| v.as_ref().map(|n| n.name.clone()).unwrap_or_default())
+                        .collect();
                     enums.push(smartmuv_core::ir::EnumIR {
                         name,
                         variants,
@@ -145,9 +167,17 @@ impl SourceParser {
         })
     }
 
-    fn convert_function(&self, func: &pt::FunctionDefinition, mapper: &TypeMapper) -> Result<FunctionIR, ParserError> {
-        let name = func.name.as_ref().map(|n| n.name.clone()).unwrap_or_default();
-        
+    fn convert_function(
+        &self,
+        func: &pt::FunctionDefinition,
+        mapper: &TypeMapper,
+    ) -> Result<FunctionIR, ParserError> {
+        let name = func
+            .name
+            .as_ref()
+            .map(|n| n.name.clone())
+            .unwrap_or_default();
+
         let mut inputs = Vec::new();
         for (_, param) in &func.params {
             if let Some(param) = param {
@@ -177,15 +207,23 @@ impl SourceParser {
         };
 
         // Simplified visibility/mutability extraction
-        let visibility = func.attributes.iter().find_map(|a| match a {
-            pt::FunctionAttribute::Visibility(v) => Some(format!("{:?}", v)),
-            _ => None
-        }).unwrap_or_else(|| "internal".to_string());
+        let visibility = func
+            .attributes
+            .iter()
+            .find_map(|a| match a {
+                pt::FunctionAttribute::Visibility(v) => Some(format!("{:?}", v)),
+                _ => None,
+            })
+            .unwrap_or_else(|| "internal".to_string());
 
-        let state_mutability = func.attributes.iter().find_map(|a| match a {
-            pt::FunctionAttribute::Mutability(m) => Some(format!("{:?}", m)),
-            _ => None
-        }).unwrap_or_else(|| "nonpayable".to_string());
+        let state_mutability = func
+            .attributes
+            .iter()
+            .find_map(|a| match a {
+                pt::FunctionAttribute::Mutability(m) => Some(format!("{:?}", m)),
+                _ => None,
+            })
+            .unwrap_or_else(|| "nonpayable".to_string());
 
         Ok(FunctionIR {
             name,
@@ -230,54 +268,59 @@ impl SourceParser {
                 start: *start,
                 end: *end,
             },
-            _ => SourceLocation { file_id: 0, start: 0, end: 0 },
+            _ => SourceLocation {
+                file_id: 0,
+                start: 0,
+                end: 0,
+            },
         }
     }
 
-    fn convert_statement(&self, stmt: &pt::Statement, mapper: &TypeMapper) -> Result<Statement, ParserError> {
+    fn convert_statement(
+        &self,
+        stmt: &pt::Statement,
+        mapper: &TypeMapper,
+    ) -> Result<Statement, ParserError> {
         match stmt {
-            pt::Statement::Block { loc, statements, .. } => {
+            pt::Statement::Block {
+                loc, statements, ..
+            } => {
                 let mut stmts = Vec::new();
                 for s in statements {
                     stmts.push(self.convert_statement(s, mapper)?);
                 }
-                Ok(Statement::Block { statements: stmts, loc: self.convert_loc(loc) })
-            }
-            pt::Statement::If(loc, cond, then_branch, else_branch) => {
-                Ok(Statement::If {
-                    cond: self.convert_expression(cond, mapper)?,
-                    then_branch: Box::new(self.convert_statement(then_branch, mapper)?),
-                    else_branch: if let Some(e) = else_branch {
-                        Some(Box::new(self.convert_statement(e, mapper)?))
-                    } else {
-                        None
-                    },
+                Ok(Statement::Block {
+                    statements: stmts,
                     loc: self.convert_loc(loc),
                 })
             }
-            pt::Statement::While(loc, cond, body) => {
-                Ok(Statement::While {
-                    cond: self.convert_expression(cond, mapper)?,
-                    body: Box::new(self.convert_statement(body, mapper)?),
-                    loc: self.convert_loc(loc),
-                })
-            }
-            pt::Statement::Return(loc, expr) => {
-                Ok(Statement::Return {
-                    expr: if let Some(e) = expr {
-                        Some(self.convert_expression(e, mapper)?)
-                    } else {
-                        None
-                    },
-                    loc: self.convert_loc(loc),
-                })
-            }
-            pt::Statement::Expression(loc, expr) => {
-                Ok(Statement::Expression {
-                    expr: self.convert_expression(expr, mapper)?,
-                    loc: self.convert_loc(loc),
-                })
-            }
+            pt::Statement::If(loc, cond, then_branch, else_branch) => Ok(Statement::If {
+                cond: self.convert_expression(cond, mapper)?,
+                then_branch: Box::new(self.convert_statement(then_branch, mapper)?),
+                else_branch: if let Some(e) = else_branch {
+                    Some(Box::new(self.convert_statement(e, mapper)?))
+                } else {
+                    None
+                },
+                loc: self.convert_loc(loc),
+            }),
+            pt::Statement::While(loc, cond, body) => Ok(Statement::While {
+                cond: self.convert_expression(cond, mapper)?,
+                body: Box::new(self.convert_statement(body, mapper)?),
+                loc: self.convert_loc(loc),
+            }),
+            pt::Statement::Return(loc, expr) => Ok(Statement::Return {
+                expr: if let Some(e) = expr {
+                    Some(self.convert_expression(e, mapper)?)
+                } else {
+                    None
+                },
+                loc: self.convert_loc(loc),
+            }),
+            pt::Statement::Expression(loc, expr) => Ok(Statement::Expression {
+                expr: self.convert_expression(expr, mapper)?,
+                loc: self.convert_loc(loc),
+            }),
             pt::Statement::VariableDefinition(loc, decl, expr) => {
                 let ty = mapper.convert(&decl.ty)?;
                 Ok(Statement::VariableDefinition {
@@ -294,13 +337,19 @@ impl SourceParser {
                     loc: self.convert_loc(loc),
                 })
             }
-            pt::Statement::Assembly { loc, dialect: _, block, flags: _ } => {
-                Ok(Statement::Assembly {
-                    block: self.convert_yul_block(block)?,
-                    loc: self.convert_loc(loc),
-                })
-            }
-            _ => Err(ParserError::SyntaxError(format!("Unsupported statement: {:?}", stmt))),
+            pt::Statement::Assembly {
+                loc,
+                dialect: _,
+                block,
+                flags: _,
+            } => Ok(Statement::Assembly {
+                block: self.convert_yul_block(block)?,
+                loc: self.convert_loc(loc),
+            }),
+            _ => Err(ParserError::SyntaxError(format!(
+                "Unsupported statement: {:?}",
+                stmt
+            ))),
         }
     }
 
@@ -350,9 +399,12 @@ impl SourceParser {
                     // If it's an identifier, it might be YulExpression::Variable(loc, name) or similar
                     // Let's try to match YulExpression::Variable
                     if let pt::YulExpression::Variable(id) = name {
-                         converted_names.push(id.name.clone());
+                        converted_names.push(id.name.clone());
                     } else {
-                         return Err(ParserError::UnsupportedFeature(format!("Unsupported Yul assignment LHS: {:?}", name)));
+                        return Err(ParserError::UnsupportedFeature(format!(
+                            "Unsupported Yul assignment LHS: {:?}",
+                            name
+                        )));
                     }
                 }
                 Ok(YulStatement::Assignment {
@@ -364,32 +416,69 @@ impl SourceParser {
             // Fallback for all other Yul statements to avoid compilation errors due to missing variants
             _ => {
                 // TODO: Implement full Yul support
-                Ok(YulStatement::Block { statements: vec![], loc: SourceLocation::default() })
+                Ok(YulStatement::Block {
+                    statements: vec![],
+                    loc: SourceLocation::default(),
+                })
             }
         }
     }
 
-    fn convert_yul_expression(&self, expr: &pt::YulExpression) -> Result<YulExpression, ParserError> {
+    fn convert_yul_expression(
+        &self,
+        expr: &pt::YulExpression,
+    ) -> Result<YulExpression, ParserError> {
         match expr {
-            pt::YulExpression::BoolLiteral(loc, val, _) => Ok(YulExpression::BoolLiteral(*val, self.convert_loc(loc))),
-            pt::YulExpression::NumberLiteral(loc, val, ..) => Ok(YulExpression::NumberLiteral(val.clone(), self.convert_loc(loc))),
-            pt::YulExpression::StringLiteral(lit, _) => Ok(YulExpression::StringLiteral(lit.string.clone(), self.convert_loc(&lit.loc))),
+            pt::YulExpression::BoolLiteral(loc, val, _) => {
+                Ok(YulExpression::BoolLiteral(*val, self.convert_loc(loc)))
+            }
+            pt::YulExpression::NumberLiteral(loc, val, ..) => Ok(YulExpression::NumberLiteral(
+                val.clone(),
+                self.convert_loc(loc),
+            )),
+            pt::YulExpression::StringLiteral(lit, _) => Ok(YulExpression::StringLiteral(
+                lit.string.clone(),
+                self.convert_loc(&lit.loc),
+            )),
             // Fallback for Identifier and FunctionCall which seem to have different structures or names
             _ => Ok(YulExpression::BoolLiteral(false, SourceLocation::default())),
         }
     }
 
-
-    fn convert_expression(&self, expr: &pt::Expression, mapper: &TypeMapper) -> Result<Expression, ParserError> {
+    fn convert_expression(
+        &self,
+        expr: &pt::Expression,
+        mapper: &TypeMapper,
+    ) -> Result<Expression, ParserError> {
         match expr {
-            pt::Expression::BoolLiteral(loc, val) => Ok(Expression::BoolLiteral(*val, self.convert_loc(loc))),
-            pt::Expression::NumberLiteral(loc, val, ..) => Ok(Expression::NumberLiteral(val.clone(), self.convert_loc(loc))),
+            pt::Expression::BoolLiteral(loc, val) => {
+                Ok(Expression::BoolLiteral(*val, self.convert_loc(loc)))
+            }
+            pt::Expression::NumberLiteral(loc, val, ..) => Ok(Expression::NumberLiteral(
+                val.clone(),
+                self.convert_loc(loc),
+            )),
             pt::Expression::StringLiteral(vec) => {
-                let val = vec.iter().map(|s| s.string.clone()).collect::<Vec<_>>().join("");
-                let loc = if let Some(first) = vec.first() { self.convert_loc(&first.loc) } else { SourceLocation { file_id: 0, start: 0, end: 0 } };
+                let val = vec
+                    .iter()
+                    .map(|s| s.string.clone())
+                    .collect::<Vec<_>>()
+                    .join("");
+                let loc = if let Some(first) = vec.first() {
+                    self.convert_loc(&first.loc)
+                } else {
+                    SourceLocation {
+                        file_id: 0,
+                        start: 0,
+                        end: 0,
+                    }
+                };
                 Ok(Expression::StringLiteral(val, loc))
             }
-            pt::Expression::Variable(ident) => Ok(Expression::Identifier(ident.name.clone(), self.convert_loc(&ident.loc))),
+            pt::Expression::Variable(ident) => Ok(Expression::Identifier(
+                ident.name.clone(),
+                self.convert_loc(&ident.loc),
+            )),
             pt::Expression::Add(loc, lhs, rhs) => Ok(Expression::Binary {
                 lhs: Box::new(self.convert_expression(lhs, mapper)?),
                 op: BinOp::Add,
@@ -467,7 +556,10 @@ impl SourceParser {
                     loc: self.convert_loc(loc),
                 })
             }
-            _ => Err(ParserError::SyntaxError(format!("Unsupported expression: {:?}", expr))),
+            _ => Err(ParserError::SyntaxError(format!(
+                "Unsupported expression: {:?}",
+                expr
+            ))),
         }
     }
 }

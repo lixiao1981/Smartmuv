@@ -15,7 +15,7 @@ fn test_sniffer_sload_sstore() {
     // PUSH1 1 PUSH1 0 SSTORE PUSH1 0 SLOAD
     // 6001600055600054
     let bytecode = bytes!("6001600055600054");
-    
+
     db.insert_account_info(
         contract_addr,
         AccountInfo {
@@ -36,17 +36,23 @@ fn test_sniffer_sload_sstore() {
         gas_limit: 1_000_000,
         ..Default::default()
     };
-    
+
     *evm.tx_mut() = tx;
 
     let result = evm.transact();
     assert!(result.is_ok());
 
     let sniffer = evm.context.external;
-    let profile = sniffer.profiles.get(&contract_addr).expect("Profile not found");
-    
+    let profile = sniffer
+        .profiles
+        .get(&contract_addr)
+        .expect("Profile not found");
+
     // Check slot 0
-    let slot0 = profile.slots.get(&U256::ZERO).expect("Slot 0 trace not found");
+    let slot0 = profile
+        .slots
+        .get(&U256::ZERO)
+        .expect("Slot 0 trace not found");
     assert_eq!(slot0.write_count, 1);
     assert_eq!(slot0.read_count, 1);
     assert_eq!(slot0.final_value, U256::from(1));

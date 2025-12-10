@@ -1,4 +1,4 @@
-use alloy_primitives::{Address, U256, B256};
+use alloy_primitives::{Address, B256, U256};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 

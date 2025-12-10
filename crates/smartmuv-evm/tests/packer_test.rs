@@ -31,7 +31,9 @@ fn test_packing_simple() {
 
     let packer = StaticSlotPacker::new(targets);
     let layout = packer.optimize().expect("Optimization failed");
-    packer.verify_collisions(&layout).expect("Collision detected");
+    packer
+        .verify_collisions(&layout)
+        .expect("Collision detected");
 
     // Should be packed in same slot
     let slot_a = layout.layout.get("a").unwrap().0;
@@ -68,30 +70,30 @@ fn test_packing_pinned() {
 
     let packer = StaticSlotPacker::new(targets);
     let layout = packer.optimize().expect("Optimization failed");
-    packer.verify_collisions(&layout).expect("Collision detected");
+    packer
+        .verify_collisions(&layout)
+        .expect("Collision detected");
 
     let slot_pinned = layout.layout.get("pinned").unwrap().0;
     let slot_unpinned = layout.layout.get("unpinned").unwrap().0;
-    
+
     assert_eq!(slot_pinned, U256::from(0));
     assert_ne!(slot_unpinned, U256::from(0));
 }
 
 #[test]
 fn test_verify_pinned_fail() {
-    let targets = vec![
-        OptimizationTarget {
-            id: "pinned".to_string(),
-            bit_size: 256,
-            alignment: 32,
-            read_freq: 0,
-            write_freq: 0,
-            affinity_group: 0,
-            is_pinned: true,
-            pinned_slot: Some(U256::from(0)),
-            pinned_offset: Some(0),
-        },
-    ];
+    let targets = vec![OptimizationTarget {
+        id: "pinned".to_string(),
+        bit_size: 256,
+        alignment: 32,
+        read_freq: 0,
+        write_freq: 0,
+        affinity_group: 0,
+        is_pinned: true,
+        pinned_slot: Some(U256::from(0)),
+        pinned_offset: Some(0),
+    }];
 
     let packer = StaticSlotPacker::new(targets);
     // Manually create a bad layout

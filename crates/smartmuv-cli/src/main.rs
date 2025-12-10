@@ -1,6 +1,6 @@
 use clap::{Parser, Subcommand};
-use smartmuv_evm::sniffer::StorageSniffer;
 use smartmuv_evm::packer::StaticSlotPacker;
+use smartmuv_evm::sniffer::StorageSniffer;
 use smartmuv_evm::types::OptimizationTarget;
 
 #[derive(Parser)]

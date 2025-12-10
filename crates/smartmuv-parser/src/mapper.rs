@@ -1,6 +1,8 @@
 use crate::context::ParsingContext;
 use crate::error::ParserError;
-use smartmuv_core::types::{Type as CoreType, ElementaryType, PrimitiveKind, ArrayType, ArrayLength, MappingType};
+use smartmuv_core::types::{
+    ArrayLength, ArrayType, ElementaryType, MappingType, PrimitiveKind, Type as CoreType,
+};
 use solang_parser::pt::{Expression, Type as SolangType};
 
 pub struct TypeMapper<'a> {
@@ -10,7 +12,10 @@ pub struct TypeMapper<'a> {
 
 impl<'a> TypeMapper<'a> {
     pub fn new(context: &'a ParsingContext, recursion_limit: usize) -> Self {
-        Self { context, recursion_limit }
+        Self {
+            context,
+            recursion_limit,
+        }
     }
 
     pub fn convert(&self, expr: &Expression) -> Result<CoreType, ParserError> {
@@ -19,7 +24,10 @@ impl<'a> TypeMapper<'a> {
 
     fn convert_recursive(&self, expr: &Expression, depth: usize) -> Result<CoreType, ParserError> {
         if depth > self.recursion_limit {
-            return Err(ParserError::RecursionLimitExceeded(format!("Depth {}", depth)));
+            return Err(ParserError::RecursionLimitExceeded(format!(
+                "Depth {}",
+                depth
+            )));
         }
 
         match expr {
@@ -29,10 +37,14 @@ impl<'a> TypeMapper<'a> {
                 let element_type = self.convert_recursive(base, depth + 1)?;
                 let length = if let Some(idx) = index {
                     if let Expression::NumberLiteral(_, val, ..) = idx.as_ref() {
-                         let len = val.parse::<u64>().map_err(|_| ParserError::SyntaxError("Invalid array length".to_string()))?;
-                         ArrayLength::Fixed(len)
+                        let len = val.parse::<u64>().map_err(|_| {
+                            ParserError::SyntaxError("Invalid array length".to_string())
+                        })?;
+                        ArrayLength::Fixed(len)
                     } else {
-                        return Err(ParserError::UnsupportedFeature("Only literal array lengths supported".to_string()));
+                        return Err(ParserError::UnsupportedFeature(
+                            "Only literal array lengths supported".to_string(),
+                        ));
                     }
                 } else {
                     ArrayLength::Dynamic
@@ -41,8 +53,11 @@ impl<'a> TypeMapper<'a> {
                     element: element_type,
                     length,
                 })))
-            },
-            _ => Err(ParserError::SyntaxError(format!("Invalid type expression: {:?}", expr))),
+            }
+            _ => Err(ParserError::SyntaxError(format!(
+                "Invalid type expression: {:?}",
+                expr
+            ))),
         }
     }
 
@@ -56,10 +71,12 @@ impl<'a> TypeMapper<'a> {
                 kind: PrimitiveKind::Int,
                 byte_size: (bits / 8) as u8,
             })),
-            SolangType::Address | SolangType::AddressPayable => Ok(CoreType::Elementary(ElementaryType {
-                kind: PrimitiveKind::Address,
-                byte_size: 20,
-            })),
+            SolangType::Address | SolangType::AddressPayable => {
+                Ok(CoreType::Elementary(ElementaryType {
+                    kind: PrimitiveKind::Address,
+                    byte_size: 20,
+                }))
+            }
             SolangType::Bool => Ok(CoreType::Elementary(ElementaryType {
                 kind: PrimitiveKind::Bool,
                 byte_size: 1,
@@ -81,7 +98,10 @@ impl<'a> TypeMapper<'a> {
                     value: value_type,
                 })))
             }
-            _ => Err(ParserError::UnsupportedFeature(format!("Type not supported: {:?}", ty))),
+            _ => Err(ParserError::UnsupportedFeature(format!(
+                "Type not supported: {:?}",
+                ty
+            ))),
         }
     }
 
