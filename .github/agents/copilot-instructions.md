@@ -7,6 +7,7 @@ Auto-generated from all feature plans. Last updated: 2025-12-09
 - N/A (In-memory data structures) (001-core-data-encoding)
 - Rust 1.91.1+ + `solang-parser` (upstream), `smartmuv-core` (internal) (004-parser-full-syntax)
 - N/A (In-memory) (004-parser-full-syntax)
+- File-based (JSON reports for analysis and layout) (005-evm-storage-opt)
 
 - (001-core-data-encoding)
 
@@ -27,9 +28,9 @@ tests/
 : Follow standard conventions
 
 ## Recent Changes
-- 004-parser-full-syntax: Added [if applicable, e.g., PostgreSQL, CoreData, files or N/A]
-- 004-parser-full-syntax: Added Rust 1.91.1+ + `solang-parser` (upstream), `smartmuv-core` (internal)
-- 004-parser-full-syntax: Added Rust 1.91.1+ + `solang-parser` (upstream), `smartmuv-core` (internal)
+- 005-evm-storage-opt: Added Rust 1.91.1+
+- 005-evm-storage-opt: Added Rust 1.91.1+
+- 005-evm-storage-opt: Added Rust 1.91.1+
 
 
 <!-- MANUAL ADDITIONS START -->

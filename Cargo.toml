@@ -3,5 +3,6 @@ members = [
     "crates/smartmuv-core",
     "crates/smartmuv-cli",
     "crates/smartmuv-parser",
+    "crates/smartmuv-evm",
 ]
 resolver = "2"
