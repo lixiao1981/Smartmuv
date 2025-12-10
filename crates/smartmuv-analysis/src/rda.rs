@@ -73,7 +73,7 @@ mod serde_bitset {
 
 use crate::cfg::ControlFlowGraph;
 use crate::errors::AnalysisError;
-use smartmuv_core::ir::{BinOp, Expression, Statement};
+use smartmuv_core::ir::{BinOp, Expression, Parameter, Statement};
 use std::collections::HashMap;
 use std::time::Instant;
 
@@ -129,10 +129,11 @@ impl RdaAnalyzer {
     pub fn analyze<'a>(
         &mut self,
         cfg: &ControlFlowGraph<'a>,
+        params: &[Parameter],
         deadline: Option<Instant>,
     ) -> Result<(), AnalysisError> {
         // 1. 收集定义
-        self.collect_definitions(cfg);
+        self.collect_definitions(cfg, params);
         let domain_size = self.definitions.len();
 
         // 2. 初始化状态
@@ -202,7 +203,14 @@ impl RdaAnalyzer {
         Ok(())
     }
 
-    fn collect_definitions<'a>(&mut self, cfg: &ControlFlowGraph<'a>) {
+    fn collect_definitions<'a>(&mut self, cfg: &ControlFlowGraph<'a>, params: &[Parameter]) {
+        // Handle parameters
+        for param in params {
+            if let Some(name) = &param.name {
+                self.add_parameter_def(name.clone(), cfg.entry_node);
+            }
+        }
+
         for node in cfg.graph.node_indices() {
             if let Some(block) = cfg.graph.node_weight(node) {
                 for (idx, stmt) in block.instructions.iter().enumerate() {
@@ -252,6 +260,19 @@ impl RdaAnalyzer {
         // 对其他表达式进行递归
     }
 
+    fn add_parameter_def(&mut self, variable: String, entry_node: NodeIndex) {
+        let sym_id = self.intern_variable(variable);
+        let id = self.definitions.len();
+        let def = Definition {
+            id,
+            kind: DefinitionKind::Parameter,
+            location: Some((entry_node, 0)),
+            variable: sym_id,
+        };
+        self.definitions.push(def);
+        self.var_defs[sym_id as usize].push(id);
+    }
+
     fn add_def(&mut self, variable: String, kind: DefinitionKind, block: NodeIndex, instr: usize) {
         let sym_id = self.intern_variable(variable);
         let id = self.definitions.len();
@@ -275,6 +296,15 @@ impl RdaAnalyzer {
         for node in cfg.graph.node_indices() {
             let mut gen_set = FixedBitSet::with_capacity(self.definitions.len());
             let mut kill = FixedBitSet::with_capacity(self.definitions.len());
+
+            // Add parameters to GEN set for entry node
+            if node == cfg.entry_node {
+                for def in &self.definitions {
+                    if def.kind == DefinitionKind::Parameter {
+                        gen_set.insert(def.id);
+                    }
+                }
+            }
 
             if let Some(block) = cfg.graph.node_weight(node) {
                 for (idx, _stmt) in block.instructions.iter().enumerate() {

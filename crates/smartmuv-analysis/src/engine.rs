@@ -70,7 +70,7 @@ impl Analyzer {
 
                 // Run RDA
                 let mut rda = RdaAnalyzer::new();
-                if let Err(e) = rda.analyze(&cfg, deadline) {
+                if let Err(e) = rda.analyze(&cfg, &func.inputs, deadline) {
                     function_errors.push(FunctionError {
                         function_name: func.name.clone(),
                         error: e.to_string(),
