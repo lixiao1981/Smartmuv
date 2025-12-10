@@ -104,7 +104,7 @@ impl Analyzer {
 
                     let block = &cfg.graph[node];
                     for (stmt_idx, stmt) in block.instructions.iter().enumerate() {
-                        if let Statement::Expression { expr, .. } = stmt
+                        if let Statement::Expression { expr, .. } = *stmt
                             && let Expression::Binary {
                                 op: BinOp::Assign,
                                 lhs,
@@ -140,7 +140,7 @@ impl Analyzer {
         &self,
         lhs: &Expression,
         mappings: &mut [MappingInfo],
-        backtracker: &Backtracker,
+        backtracker: &Backtracker<'_, '_>,
         block_idx: NodeIndex,
         stmt_idx: usize,
     ) {

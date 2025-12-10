@@ -1,8 +1,10 @@
 use fixedbitset::FixedBitSet;
 use petgraph::graph::NodeIndex;
+use petgraph::visit::NodeIndexable;
 use serde::{Deserialize, Serialize};
 
 pub type DefId = usize;
+pub type SymbolId = u32;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum DefinitionKind {
@@ -15,8 +17,8 @@ pub enum DefinitionKind {
 pub struct Definition {
     pub id: DefId,
     pub kind: DefinitionKind,
-    pub location: Option<(NodeIndex, usize)>, // Block index and instruction index within block
-    pub variable: String,
+    pub location: Option<(NodeIndex, usize)>, // 块索引和块内的指令索引
+    pub variable: SymbolId,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -42,7 +44,7 @@ impl RdaState {
     }
 }
 
-// Helper module for serializing FixedBitSet
+// 用于序列化 FixedBitSet 的辅助模块
 mod serde_bitset {
     use fixedbitset::FixedBitSet;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -77,39 +79,83 @@ use std::time::Instant;
 
 pub struct RdaAnalyzer {
     pub definitions: Vec<Definition>,
-    pub block_states: HashMap<NodeIndex, RdaState>,
-    // Map variable name to list of definition IDs
-    pub var_defs: HashMap<String, Vec<DefId>>,
+    // 使用 Vec 替代 HashMap 以提高性能，索引为 NodeIndex.index()
+    pub block_states: Vec<RdaState>,
+    // 将变量名映射到定义 ID 列表。索引为 SymbolId。
+    pub var_defs: Vec<Vec<DefId>>,
+    // 优化：指令到定义 ID 的快速查找表 (NodeIndex, InstrIndex) -> [DefId]
+    pub def_lookup: HashMap<(NodeIndex, usize), Vec<DefId>>,
+    
+    // 符号表
+    pub symbol_map: HashMap<String, SymbolId>,
+    pub symbols: Vec<String>,
 }
 
 impl RdaAnalyzer {
     pub fn new() -> Self {
         Self {
             definitions: Vec::new(),
-            block_states: HashMap::new(),
-            var_defs: HashMap::new(),
+            block_states: Vec::new(),
+            var_defs: Vec::new(),
+            def_lookup: HashMap::new(),
+            symbol_map: HashMap::new(),
+            symbols: Vec::new(),
         }
     }
 
-    pub fn analyze(
+    pub fn intern_variable(&mut self, name: String) -> SymbolId {
+        if let Some(&id) = self.symbol_map.get(&name) {
+            return id;
+        }
+        let id = self.symbols.len() as SymbolId;
+        self.symbol_map.insert(name.clone(), id);
+        self.symbols.push(name);
+        // 扩展 var_defs
+        if self.var_defs.len() <= id as usize {
+            self.var_defs.resize(id as usize + 1, Vec::new());
+        }
+        id
+    }
+
+    pub fn get_symbol_id(&self, name: &str) -> Option<SymbolId> {
+        self.symbol_map.get(name).copied()
+    }
+
+    pub fn get_defs_by_name(&self, name: &str) -> Option<&[DefId]> {
+        let id = self.get_symbol_id(name)?;
+        self.var_defs.get(id as usize).map(|v| v.as_slice())
+    }
+
+    pub fn analyze<'a>(
         &mut self,
-        cfg: &ControlFlowGraph,
+        cfg: &ControlFlowGraph<'a>,
         deadline: Option<Instant>,
     ) -> Result<(), AnalysisError> {
-        // 1. Collect definitions
+        // 1. 收集定义
         self.collect_definitions(cfg);
         let domain_size = self.definitions.len();
 
-        // 2. Initialize states
-        for node in cfg.graph.node_indices() {
-            self.block_states.insert(node, RdaState::new(domain_size));
-        }
+        // 2. 初始化状态
+        // 使用 node_bound 确保 Vec 足够大以容纳所有可能的 NodeIndex
+        let max_node_index = cfg.graph.node_bound();
+        self.block_states = (0..max_node_index)
+            .map(|_| RdaState::new(domain_size))
+            .collect();
 
-        // 3. Compute Gen and Kill sets
+        // 3. 计算 Gen 和 Kill 集合
         self.compute_gen_kill(cfg);
 
-        // 4. Iterate (Worklist)
-        let mut worklist: Vec<NodeIndex> = cfg.graph.node_indices().collect();
+        // 4. 迭代 (工作列表算法)
+        // 优化：使用逆后序 (Reverse Post-Order) 初始化工作列表以加速收敛
+        // 这里简单使用 tarjan_scc 的结果展平并反转作为近似 RPO
+        let mut worklist = petgraph::algo::tarjan_scc(&cfg.graph)
+            .into_iter()
+            .flatten()
+            .rev()
+            .collect::<Vec<_>>();
+
+        // 优化：复用缓冲区以减少内存分配
+        let mut temp_in = FixedBitSet::with_capacity(domain_size);
 
         while let Some(node) = worklist.pop() {
             if let Some(d) = deadline
@@ -118,33 +164,37 @@ impl RdaAnalyzer {
                 return Err(AnalysisError::Timeout);
             }
 
-            // Calculate new IN
-            let mut new_in = FixedBitSet::with_capacity(domain_size);
+            // 计算新的 IN 集合
+            temp_in.clear(); // 重置而不是重新分配
             let preds = cfg
                 .graph
                 .neighbors_directed(node, petgraph::Direction::Incoming);
 
             for pred in preds {
-                if let Some(pred_state) = self.block_states.get(&pred) {
-                    new_in.union_with(&pred_state.out_defs);
+                // 直接通过索引访问 Vec
+                if let Some(pred_state) = self.block_states.get(pred.index()) {
+                    temp_in.union_with(&pred_state.out_defs);
                 }
             }
 
-            let state = self.block_states.get_mut(&node).unwrap();
+            let state = &mut self.block_states[node.index()];
 
-            state.in_defs = new_in.clone();
+            // 只有当 IN 改变时才继续
+            if state.in_defs != temp_in {
+                state.in_defs.clone_from(&temp_in); // 复用内存
 
-            // OUT[node] = GEN[node] U (IN[node] - KILL[node])
-            let mut new_out = state.in_defs.clone();
-            new_out.difference_with(&state.kill_defs);
-            new_out.union_with(&state.gen_defs);
+                // OUT[node] = GEN[node] U (IN[node] - KILL[node])
+                let mut new_out = state.in_defs.clone();
+                new_out.difference_with(&state.kill_defs);
+                new_out.union_with(&state.gen_defs);
 
-            if state.out_defs != new_out {
-                state.out_defs = new_out;
-                // Add successors to worklist
-                for succ in cfg.graph.neighbors(node) {
-                    if !worklist.contains(&succ) {
-                        worklist.push(succ);
+                if state.out_defs != new_out {
+                    state.out_defs = new_out;
+                    // 将后继节点加入工作列表
+                    for succ in cfg.graph.neighbors(node) {
+                        if !worklist.contains(&succ) {
+                            worklist.push(succ);
+                        }
                     }
                 }
             }
@@ -152,7 +202,7 @@ impl RdaAnalyzer {
         Ok(())
     }
 
-    fn collect_definitions(&mut self, cfg: &ControlFlowGraph) {
+    fn collect_definitions<'a>(&mut self, cfg: &ControlFlowGraph<'a>) {
         for node in cfg.graph.node_indices() {
             if let Some(block) = cfg.graph.node_weight(node) {
                 for (idx, stmt) in block.instructions.iter().enumerate() {
@@ -177,7 +227,7 @@ impl RdaAnalyzer {
             Statement::Expression { expr, .. } => {
                 self.find_defs_in_expr(expr, block_idx, instr_idx);
             }
-            // Handle other statements if they can define variables (e.g. inline assembly?)
+            // 处理其他可能定义变量的语句（例如内联汇编？）
             _ => {}
         }
     }
@@ -186,7 +236,7 @@ impl RdaAnalyzer {
         if let Expression::Binary { lhs, op, .. } = expr
             && matches!(op, BinOp::Assign)
         {
-            // LHS is the target
+            // LHS 是目标
             if let Expression::Identifier(name, _) = &**lhs {
                 self.add_def(
                     name.clone(),
@@ -195,53 +245,54 @@ impl RdaAnalyzer {
                     instr_idx,
                 );
             }
-            // Recurse? Assignments can be nested? "a = b = c"
-            // Yes.
-            // Also check RHS.
+            // 递归？赋值可以嵌套吗？"a = b = c"
+            // 是的。
+            // 还要检查 RHS。
         }
-        // Recurse for other expressions
+        // 对其他表达式进行递归
     }
 
     fn add_def(&mut self, variable: String, kind: DefinitionKind, block: NodeIndex, instr: usize) {
+        let sym_id = self.intern_variable(variable);
         let id = self.definitions.len();
         let def = Definition {
             id,
             kind,
             location: Some((block, instr)),
-            variable: variable.clone(),
+            variable: sym_id,
         };
         self.definitions.push(def);
-        self.var_defs.entry(variable).or_default().push(id);
+        self.var_defs[sym_id as usize].push(id);
+        
+        // 填充查找表
+        self.def_lookup
+            .entry((block, instr))
+            .or_default()
+            .push(id);
     }
 
-    fn compute_gen_kill(&mut self, cfg: &ControlFlowGraph) {
+    fn compute_gen_kill<'a>(&mut self, cfg: &ControlFlowGraph<'a>) {
         for node in cfg.graph.node_indices() {
             let mut gen_set = FixedBitSet::with_capacity(self.definitions.len());
             let mut kill = FixedBitSet::with_capacity(self.definitions.len());
 
             if let Some(block) = cfg.graph.node_weight(node) {
                 for (idx, _stmt) in block.instructions.iter().enumerate() {
-                    // Find defs generated by this instruction
-                    let mut block_defs = Vec::new();
-                    // Find all defs in this block
-                    for def in &self.definitions {
-                        if let Some((b, i)) = def.location
-                            && b == node
-                            && i == idx
-                        {
-                            block_defs.push(def.clone());
-                        }
-                    }
-
-                    for def in block_defs {
-                        // This def is generated
-                        gen_set.insert(def.id);
-                        // It kills all other defs of the same variable
-                        if let Some(other_defs) = self.var_defs.get(&def.variable) {
+                    // 优化：使用查找表直接获取当前指令生成的定义
+                    if let Some(def_ids) = self.def_lookup.get(&(node, idx)) {
+                        for &def_id in def_ids {
+                            let def = &self.definitions[def_id];
+                            
+                            // 此定义已生成
+                            gen_set.insert(def_id);
+                            
+                            // 它会杀死同一变量的所有其他定义
+                            // 现在使用 SymbolId 索引访问 var_defs (O(1))
+                            let other_defs = &self.var_defs[def.variable as usize];
                             for &other_id in other_defs {
-                                if other_id != def.id {
+                                if other_id != def_id {
                                     kill.insert(other_id);
-                                    gen_set.set(other_id, false); // If we generated it earlier in this block, it's now killed
+                                    gen_set.set(other_id, false); // 如果我们在此块中较早生成了它，现在它已被杀死
                                 }
                             }
                         }
@@ -249,8 +300,9 @@ impl RdaAnalyzer {
                 }
             }
 
-            let state = self.block_states.get_mut(&node).unwrap();
-            state.gen_defs = gen_set;
+            let state = &mut self.block_states[node.index()];
+            state.gen_defs = gen_set.clone();
+            state.out_defs = gen_set; // Initialize OUT = GEN (since IN is empty)
             state.kill_defs = kill;
         }
     }
