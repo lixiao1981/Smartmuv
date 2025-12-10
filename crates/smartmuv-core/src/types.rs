@@ -12,6 +12,12 @@ pub struct SourceLocation {
     pub end: usize,
 }
 
+impl Default for SourceLocation {
+    fn default() -> Self {
+        Self { file_id: 0, start: 0, end: 0 }
+    }
+}
+
 /// The kind of a primitive Solidity type.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PrimitiveKind {
@@ -92,6 +98,20 @@ pub struct UserDefinedValueType {
     pub underlying_type: Box<Type>,
 }
 
+/// Represents a reference to a Solidity enum.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EnumRef {
+    /// The name of the enum.
+    pub name: String,
+}
+
+/// Represents a reference to a Solidity contract.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContractRef {
+    /// The name of the contract.
+    pub name: String,
+}
+
 /// Represents any Solidity type.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Type {
@@ -103,6 +123,12 @@ pub enum Type {
     Array(Box<ArrayType>),
     /// A struct type.
     Struct(StructRef),
+    /// An enum type.
+    Enum(EnumRef),
+    /// A contract type.
+    Contract(ContractRef),
+    /// An unresolved user-defined type name.
+    UserDefined(String),
     /// Dynamic bytes (bytes).
     DynamicBytes,
     /// Dynamic string (string).

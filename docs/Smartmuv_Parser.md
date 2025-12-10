@@ -1,333 +1,196 @@
-这是一个针对 `smartmuv-parser` Crate 的详细设计方案。
+# Smartmuv Parser 特性与使用文档
 
-该方案严格遵循 `smartmuv_coder_guide.md` 中的安全与工程规范，并深度集成了 `smartmuv-core` 中定义的 `ContractIR` 等数据结构。设计核心在于将 `solang-parser` 生成的原始解析树（Parse Tree, PT）转换为 Smartmuv 静态分析所需的标准化中间表示（IR）。
+## 1. 简介 (Introduction)
 
------
+`smartmuv-parser` 是 Smartmuv 编译工具链的前端核心组件。它负责将 Solidity 源代码解析为 Smartmuv 中间表示 (IR)，并执行深度的语义分析以确保代码的正确性、类型安全以及与 Solana 模型的兼容性。
 
-# Smartmuv Parser 设计方案
+该组件不仅是一个语法解析器，更是一个完整的语义分析引擎，能够理解 Solidity 代码的结构、作用域、类型系统以及控制流。
 
-## 1\. 核心职责与设计目标
+## 2. 核心特性 (Core Features)
 
-`smartmuv-parser` 的核心职责是充当 **适配器（Adapter）** 和 **标准化器（Normalizer）**：
+### 2.1 完整的 Solidity 语法支持
+解析器支持最新的 Solidity 语法标准，能够处理复杂的合约结构：
+*   **控制流语句**: `if`, `else`, `while`, `do-while`, `for`, `break`, `continue`, `return`, `try-catch`。
+*   **表达式**: 二元运算、一元运算、函数调用、成员访问、索引访问、元组解构、`new` 表达式等。
+*   **定义**: 合约 (Contract)、接口 (Interface)、库 (Library)、函数、修饰器 (Modifier)、事件 (Event)、错误 (Error)。
 
-1.  **解析（Parsing）**：利用 `solang-parser` 将 Solidity 源码转换为原始 AST。
-2.  **符号解析（Symbol Resolution）**：构建符号表，解析用户定义类型（Structs, Enums）和继承关系。
-3.  **类型转换（Type Lowering）**：将 Solidity 的复杂类型系统映射到 `smartmuv-core` 定义的 `Type` 枚举。
-4.  **IR 生成（IR Generation）**：生成符合 `ContractIR` 标准的结构化数据，供后续 `evm`（槽位计算）和 `analysis`（键近似分析）模块使用。
+### 2.2 多阶段语义分析 (Multi-Pass Semantic Analysis)
+为了处理复杂的符号依赖和前向引用，解析器采用三阶段分析策略：
+1.  **Pass 1: 发现 (Discovery)**
+    *   扫描所有源文件。
+    *   收集顶层符号定义（合约、结构体、枚举、函数）。
+    *   建立初步的符号表 (`SymbolTable`)。
+2.  **Pass 2: 解析 (Resolution)**
+    *   解析类型引用（将字符串类型的名称关联到具体的 `Type` 定义）。
+    *   解析继承关系（基类合约）。
+    *   解析结构体成员和函数签名。
+    *   验证类型定义的有效性（如检测循环依赖）。
+3.  **Pass 3: 分析 (Body Analysis)**
+    *   深入函数体内部。
+    *   解析变量声明和引用。
+    *   验证作用域规则（Shadowing 检查）。
+    *   执行类型检查（如赋值类型匹配）。
+    *   验证控制流语义（如 `break` 只能在循环中使用）。
 
------
+### 2.3 强大的类型系统
+完整映射 Solidity 类型系统到 Smartmuv IR：
+*   **基本类型**: `uint`, `int`, `address`, `bool`, `bytes`, `string`。
+*   **复杂类型**: `mapping`, `array` (定长/变长), `function` 类型。
+*   **用户定义类型**: `struct`, `enum`, `contract` 类型。
+*   **存储位置**: 准确追踪 `storage`, `memory`, `calldata` 引用。
 
-## 2\. 模块结构与依赖
+### 2.4 Solana 专用注解支持
+为了支持生成 Anchor 框架代码，解析器内置了对特定文档注释（Doc Comments）的提取功能：
+*   `@payer(account_name)`: 指定初始化账户的支付者。
+*   `@space(size_bytes)`: 指定账户所需的存储空间。
+*   `@seed(string_literal)`: 指定 PDA 推导的种子。
 
-基于 Workspace 结构，模块组织如下：
+### 2.5 Yul 汇编支持
+支持解析 Solidity 中的内联汇编 (`assembly { ... }`) 块。
+*   将 Yul 代码解析为不透明的 AST 节点 (`YulBlock`)。
+*   保留 Yul 语法结构以便后续处理或透传。
 
-```text
-smartmuv-parser/
-├── Cargo.toml
-├── src/
-│   ├── lib.rs           # 公共入口，导出 Parser 结构体
-│   ├── error.rs         # 统一错误定义 (thiserror)
-│   ├── context.rs       # 符号表与解析上下文 (Symbol Table)
-│   ├── mapper.rs        # 类型映射逻辑 (Solang Type -> Core Type)
-│   ├── converter.rs     # 核心转换器 (AST Visitor / Multi-pass Logic)
-│   └── utils.rs         # 辅助函数 (Location mapping 等)
+### 2.6 容错式错误收集
+采用累积式错误报告机制 (`Diagnostic Collection`)：
+*   解析过程中发现错误不会立即崩溃。
+*   收集所有语法和语义错误，并在分析结束后统一报告。
+*   提供精确的错误位置信息（文件名、行号、列号）。
+
+## 3. 架构设计 (Architecture)
+
+数据流向如下：
+
+```mermaid
+graph LR
+    A[Solidity Source] --> B(Solang Parser);
+    B --> C{Converter};
+    C --> D[Raw Smartmuv IR];
+    D --> E{Analyzer};
+    E -- Pass 1 --> F[Symbol Table];
+    E -- Pass 2 --> G[Resolved Types];
+    E -- Pass 3 --> H[Validated IR];
 ```
 
-### 依赖配置 (`Cargo.toml`)
+*   **Converter**: 负责将 `solang-parser` 生成的 Parse Tree (PT) 转换为 Smartmuv 定义的强类型 IR。
+*   **Mapper**: 负责类型系统的映射逻辑，处理 Solidity AST 类型到 Smartmuv Core Types 的转换。
+*   **Analyzer**: 核心分析引擎，维护符号表和作用域栈，执行语义检查。
 
-严格限制依赖，确保轻量级与安全性。
+## 4. 使用指南 (Usage Guide)
+
+### 4.1 引入依赖
+
+在项目的 `Cargo.toml` 中添加：
 
 ```toml
 [dependencies]
-smartmuv-core = { path = "../smartmuv-core" }
-alloy-primitives = { version = "1.4.1", features = ["serde"] }
-solang-parser = "0.3.3"  # 使用最新版以支持 Solidity 最新语法
-thiserror = "1.0"
-tracing = "0.1"          # 结构化日志
-itertools = "0.12"       # 高效迭代
+smartmuv-parser = { path = "../crates/smartmuv-parser" }
+smartmuv-core = { path = "../crates/smartmuv-core" }
 ```
 
------
-
-## 3\. 核心组件设计
-
-### 3.1 错误处理 (`error.rs`)
-
-遵循指南中的 **"禁止 Panic"** 和 **"统一错误"** 原则。
+### 4.2 基本代码示例
 
 ```rust
-use thiserror::Error;
-use smartmuv_core::types::SourceLocation;
+use smartmuv_parser::{ParserConfig, SourceParser};
+use smartmuv_parser::utils::NoOpImportResolver;
 
-#[derive(Error, Debug)]
-pub enum ParserError {
-    #[error("Solidity 语法错误: {0:?}")]
-    SyntaxError(Vec<solang_parser::diagnostics::Diagnostic>),
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // 1. 准备源码
+    let source_code = r#"
+        // @program_id("Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS")
+        contract Counter {
+            uint256 public count;
+            
+            /// @payer(user)
+            /// @space(8 + 8)
+            constructor() {
+                count = 0;
+            }
 
-    #[error("未定义的类型引用 '{name}' at {location:?}")]
-    UndefinedType { name: String, location: SourceLocation },
-
-    #[error("类型解析深度超限 (Max: {max})")]
-    TypeRecursionLimitExceeded { max: usize },
-
-    #[error("不支持的 Solidity 特性: {feature} at {location:?}")]
-    UnsupportedFeature { feature: String, location: SourceLocation },
-}
-```
-
-### 3.2 解析上下文与符号表 (`context.rs`)
-
-由于 Solidity 允许类型后置定义（如在合约末尾定义 Struct，但在开头使用），我们需要一个**符号表**来处理作用域和类型查找。
-
-**设计策略：**
-
-  * **ScopedSymbolTable**: 支持嵌套作用域（全局 -\> 合约 -\> 函数）。
-  * **Two-Pass Parsing**:
-      * **Pass 1**: 扫描所有 `Struct`, `Enum`, `Contract` 定义，注册到符号表。
-      * **Pass 2**: 解析变量声明和函数体，此时可以查表解析具体类型。
-
-<!-- end list -->
-
-```rust
-use std::collections::HashMap;
-use smartmuv_core::types::Type;
-
-/// 符号类型：用于追踪用户定义的结构体或合约引用
-#[derive(Clone, Debug)]
-pub enum Symbol {
-    Struct(Type),   // 已解析的 Struct 类型
-    Enum(Type),     // 已解析的 Enum 类型 (通常处理为 uint8)
-    Contract,       // 合约引用 (作为地址处理)
-}
-
-pub struct ParsingContext {
-    /// 全局符号表：Name -> Symbol
-    global_symbols: HashMap<String, Symbol>,
-    /// 当前合约作用域符号
-    contract_symbols: HashMap<String, Symbol>,
-}
-
-impl ParsingContext {
-    pub fn resolve_type(&self, name: &str) -> Option<Type> {
-        // 优先查找合约内，再查找全局
-        self.contract_symbols.get(name)
-            .or_else(|| self.global_symbols.get(name))
-            .map(|s| match s {
-                Symbol::Struct(t) => t.clone(),
-                Symbol::Enum(t) => t.clone(),
-                Symbol::Contract => Type::address(), // 引用合约等同于 Address
-            })
-    }
-}
-```
-
-### 3.3 类型映射器 (`mapper.rs`)
-
-负责将 `solang_parser::pt::Expression` 或 `Type` 转换为 `smartmuv_core::types::Type`。这是连接 Parser 和 Core 的桥梁。
-
-**关键逻辑：**
-
-  * **基本类型**：直接映射（`uint256` -\> `PrimitiveKind::Uint`）。
-  * **数组/映射**：递归构建 `Box<Type>`。
-  * **用户定义类型**：调用 `ParsingContext` 查找。
-
-<!-- end list -->
-
-```rust
-use smartmuv_core::types::{Type, ElementaryType, PrimitiveKind, MappingType};
-use solang_parser::pt;
-use crate::context::ParsingContext;
-use crate::error::ParserError;
-
-pub struct TypeMapper<'a> {
-    ctx: &'a ParsingContext,
-}
-
-impl<'a> TypeMapper<'a> {
-    pub fn convert(&self, pt_type: &pt::Expression) -> Result<Type, ParserError> {
-        match pt_type {
-            // 基本类型: uint256
-            pt::Expression::Type(_, pt::Type::Uint(bits)) => {
-                Ok(Type::Elementary(ElementaryType {
-                    kind: PrimitiveKind::Uint,
-                    byte_size: (bits / 8) as u8,
-                }))
-            },
-            // 映射: mapping(k => v)
-            pt::Expression::VariableDeclaration(_, _, ty) => {
-               // 处理 Solang AST 中的特殊嵌套结构
-               todo!("实现复杂的嵌套类型解包")
-            },
-            // 用户定义类型引用: MyStruct
-            pt::Expression::Variable(id) => {
-                self.ctx.resolve_type(&id.name)
-                    .ok_or_else(|| ParserError::UndefinedType { 
-                        name: id.name.clone(), 
-                        location: id.loc.into() 
-                    })
-            },
-            _ => Err(ParserError::UnsupportedFeature { 
-                feature: format!("{:?}", pt_type), 
-                location: pt_type.loc().into() 
-            }),
-        }
-    }
-}
-```
-
-### 3.4 核心转换器 (`converter.rs`)
-
-这是主要的业务逻辑入口，实现了从源码到 `Vec<ContractIR>` 的转换流程。
-
-**流程设计：**
-
-1.  **solang::parse**: 生成 PT (Parse Tree)。
-2.  **Pre-scan**: 遍历 PT，填充 `ParsingContext`（收集结构体定义）。
-3.  **Conversion**: 遍历 PT 中的每个 `ContractDefinition`，生成 `ContractIR`。
-
-<!-- end list -->
-
-```rust
-use smartmuv_core::ir::{ContractIR, StateVariableIR, FunctionIR};
-use solang_parser::{parse, pt};
-use crate::error::ParserError;
-use tracing::{instrument, info, warn};
-
-pub struct SourceParser;
-
-impl SourceParser {
-    /// 核心入口：解析源码并返回 IR 列表
-    #[instrument(skip(src), fields(src_len = src.len()))]
-    pub fn parse_str(src: &str) -> Result<Vec<ContractIR>, ParserError> {
-        // 1. 调用 Solang 解析
-        let (pt, comments) = parse(src, 0).map_err(ParserError::SyntaxError)?;
-        
-        // 2. 初始化上下文 (Pass 1: Symbol Collection)
-        let mut ctx = ParsingContext::new();
-        Self::collect_symbols(&pt, &mut ctx)?;
-
-        // 3. 生成 IR (Pass 2: IR Generation)
-        let mut contracts = Vec::new();
-        for part in &pt.0 {
-            if let pt::SourceUnitPart::ContractDefinition(def) = part {
-                contracts.push(Self::convert_contract(def, &ctx)?);
+            function increment() public {
+                count += 1;
             }
         }
+    "#;
+
+    // 2. 配置解析器
+    let config = ParserConfig {
+        recursion_limit: 64, // 防止深度递归导致的栈溢出
+        import_resolver: Box::new(NoOpImportResolver), // 自定义 import 处理逻辑
+    };
+
+    // 3. 创建解析器实例
+    let mut parser = SourceParser::new(config);
+
+    // 4. 执行解析
+    let source_unit = parser.parse_str(source_code)?;
+
+    println!("解析成功！");
+    
+    // 5. 访问解析结果 (IR)
+    if let Some(contract) = source_unit.contracts.first() {
+        println!("合约名称: {}", contract.name);
+        println!("状态变量数量: {}", contract.state_variables.len());
+        println!("函数数量: {}", contract.functions.len());
         
-        info!("Successfully parsed {} contracts", contracts.len());
-        Ok(contracts)
-    }
-
-    fn convert_contract(
-        def: &pt::ContractDefinition, 
-        ctx: &ParsingContext
-    ) -> Result<ContractIR, ParserError> {
-        let name = def.name.as_ref().unwrap().name.clone();
-        
-        // 提取继承信息
-        let inheritance = def.base.iter()
-            .map(|base| base.name.identifiers.last().unwrap().name.clone())
-            .collect();
-
-        // 提取状态变量
-        let mut state_variables = Vec::new();
-        for part in &def.parts {
-            if let pt::ContractPart::VariableDefinition(var_def) = part {
-                let mapper = crate::mapper::TypeMapper::new(ctx);
-                // 转换类型
-                let ty = mapper.convert(&var_def.ty)?;
-                
-                // 验证深度 (安全规范要求)
-                ty.validate_depth(0, 64).map_err(|_| ParserError::TypeRecursionLimitExceeded { max: 64 })?;
-
-                state_variables.push(StateVariableIR {
-                    name: var_def.name.as_ref().unwrap().name.clone(),
-                    ty,
-                    defined_in: name.clone(), // 当前合约
-                    is_immutable: var_def.attrs.iter().any(|a| matches!(a, pt::VariableAttribute::Immutable(_))),
-                    is_constant: var_def.attrs.iter().any(|a| matches!(a, pt::VariableAttribute::Constant(_))),
-                    source_loc: var_def.loc.into(),
-                });
-            }
+        // 检查注解
+        if let Some(ctor) = &contract.constructor {
+            println!("构造函数注解: {:?}", ctor.annotations);
         }
-
-        // TODO: 提取函数 (FunctionIR) - 用于后续 Analysis 模块构建 CFG
-        // 此处仅需提取 AST 结构，不需要构建 CFG，CFG 构建属于 smartmuv-analysis
-
-        Ok(ContractIR {
-            name,
-            state_variables,
-            functions: vec![], // 暂留空，待实现 Function Converter
-            inheritance,
-            constructor: None,
-        })
     }
-    
-    /// Pass 1: 收集 Struct 和 Enum 定义
-    fn collect_symbols(pt: &pt::SourceUnit, ctx: &mut ParsingContext) -> Result<(), ParserError> {
-        // 遍历所有 Contract 和 SourceUnitPart，构建 Type::Struct 和 Type::Elementary(Enum)
-        // 并存入 ctx
-        Ok(())
-    }
-}
-```
 
------
-
-## 4\. 关键技术决策点
-
-### 4.1 为什么采用 Two-Pass（两遍扫描）?
-
-Solidity 允许使用在文件后面定义的类型。如果是单遍扫描（Single-pass），当解析变量 `MyStruct a;` 时，如果 `MyStruct` 定义在后面，解析器会报错。因此必须先扫描一遍收集所有类型定义，第二遍再进行解析。
-
-### 4.2 AST 到 IR 的“瘦身”策略
-
-`solang-parser` 的 AST 非常详尽，包含了大量对于“状态提取”无用的信息（如 Pragma 版本、具体的 import 路径等）。`smartmuv-parser` 在生成 `ContractIR` 时应执行**激进的剪枝**：
-
-  * **丢弃**：Modifier 定义（除非影响状态）、Pragma、Import 指令（解析后即丢弃）。
-  * **保留**：状态变量定义、结构体定义、函数体内的赋值语句（用于键分析）。
-
-### 4.3 与 `smartmuv-core` 的解耦
-
-Parser **只负责**生成 `Type` 和 `ContractIR`。
-
-  * **不计算 Slot**：Slot 计算由 `smartmuv-evm` 负责。
-  * **不构建 CFG**：控制流图构建由 `smartmuv-analysis` 负责。
-    Parser 的产物是纯净的数据描述。
-
------
-
-## 5\. 使用示例
-
-在 `smartmuv-cli` 或测试中调用 Parser 的方式：
-
-```rust
-use smartmuv_parser::SourceParser;
-
-fn main() -> anyhow::Result<()> {
-    // 1. 读取源码
-    let src = std::fs::read_to_string("MyContract.sol")?;
-
-    // 2. 解析
-    // 这一步是 CPU 密集型，但在 CLI 中通常无需 spawn_blocking，除非处理大量文件
-    let contracts = SourceParser::parse_str(&src)?;
-
-    for contract in contracts {
-        println!("Analyzed Contract: {}", contract.name);
-        println!("State Variables: {}", contract.state_variables.len());
-        
-        // 3. 序列化 (用于传递给 Analysis 模块或调试)
-        let json = serde_json::to_string_pretty(&contract)?;
-        println!("{}", json);
-    }
-    
     Ok(())
 }
 ```
 
-## 6\. 开发与测试计划
+### 4.3 错误处理
 
-1.  **基础类型映射测试**：编写单元测试，输入简单的 `uint256 a;`，断言生成的 `Type` 结构正确。
-2.  **复杂嵌套测试**：测试 `mapping(address => mapping(uint => MyStruct))` 这种深层嵌套结构的解析与深度检查。
-3.  **继承解析测试**：验证基类变量是否能被正确识别（虽然 Slot 计算在 EVM 模块，但 Parser 需正确记录继承链字符串）。
-4.  **模糊测试 (Fuzzing)**：使用随机生成的 Solidity 代码片段测试 Parser 的鲁棒性，确保不会 Panic。
+解析器会返回 `ParserError`，其中可能包含语法错误或语义错误列表。
+
+```rust
+match parser.parse_str(bad_source) {
+    Ok(_) => println!("解析成功"),
+    Err(e) => match e {
+        smartmuv_parser::ParserError::SyntaxError(diagnostics) => {
+            for diag in diagnostics {
+                println!("语法错误: {}", diag.message);
+            }
+        },
+        smartmuv_parser::ParserError::SemanticError(errors) => {
+            for err in errors {
+                println!("语义错误: {} at {:?}", err.message, err.loc);
+            }
+        },
+        _ => println!("其他错误: {:?}", e),
+    }
+}
+```
+
+## 5. API 参考 (API Reference)
+
+### `SourceParser`
+*   `new(config: ParserConfig) -> Self`: 创建一个新的解析器实例。
+*   `parse_str(src: &str) -> Result<SourceUnit, ParserError>`: 解析单个字符串源码。
+*   `parse_file(path: &Path) -> Result<SourceUnit, ParserError>`: 解析文件，支持通过 `ImportResolver` 处理 `import` 语句。
+
+### `ParserConfig`
+*   `recursion_limit`: `usize` - 解析器的最大递归深度，用于防止栈溢出攻击。
+*   `import_resolver`: `Box<dyn ImportResolver>` - 处理文件导入的 trait 对象。
+
+### `ImportResolver` (Trait)
+*   `resolve(&self, path: &str) -> Result<String, String>`: 给定导入路径，返回文件内容。
+
+## 6. 测试策略
+
+项目包含全面的测试套件，覆盖了各个功能模块：
+
+*   **`parser_test.rs`**: 测试基础语法解析、合约结构、继承关系。
+*   **`analyzer_test.rs`**: 测试符号解析、作用域规则、变量遮蔽 (Shadowing)。
+*   **`type_resolution_test.rs`**: 专门测试类型系统的解析，包括结构体、枚举和无效类型检测。
+*   **`annotations_test.rs`**: 测试 Solana 文档注释的提取和解析。
+*   **`yul_test.rs`**: 测试内联汇编块的解析。
+*   **`integration_test.rs`**: 使用真实的 ERC20 合约代码进行集成测试。
+
+运行所有测试：
+```bash
+cargo test -p smartmuv-parser
+```

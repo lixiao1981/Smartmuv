@@ -15,6 +15,9 @@ pub enum SmartmuvError {
     /// An I/O error occurred.
     #[error("IO error: {0}")]
     Io(#[from] std::io::Error),
+    /// A symbol resolution error occurred.
+    #[error("Resolution error: {0}")]
+    ResolutionError(String),
 }
 
 /// A specialized `Result` type for Smartmuv operations.

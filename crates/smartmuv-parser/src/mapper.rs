@@ -89,12 +89,8 @@ impl<'a> TypeMapper<'a> {
         if let Some(ty) = self.context.resolve_type(name) {
             Ok(ty.clone())
         } else {
-            // Best effort fallback
-            tracing::warn!("Unresolved type '{}', falling back to bytes", name);
-            Ok(CoreType::Elementary(ElementaryType {
-                kind: PrimitiveKind::Bytes,
-                byte_size: 0,
-            }))
+            // Return UserDefined so Analyzer can validate it
+            Ok(CoreType::UserDefined(name.to_string()))
         }
     }
 }

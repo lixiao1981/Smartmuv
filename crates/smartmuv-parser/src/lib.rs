@@ -9,6 +9,8 @@ pub mod context;
 pub mod mapper;
 pub mod converter;
 pub mod utils;
+pub mod analyzer;
+pub mod comments;
 
 pub use error::ParserError;
 pub use converter::SourceParser;

@@ -28,7 +28,8 @@ fn test_real_world_erc20() {
     };
 
     let mut parser = SourceParser::new(config);
-    let ir = parser.parse_str(source).expect("Parsing failed");
+    let source_unit = parser.parse_str(source).expect("Parsing failed");
+    let ir = &source_unit.contracts[0];
 
     println!("Parsed Contract IR: {:#?}", ir);
 
